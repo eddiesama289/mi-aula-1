@@ -547,3 +547,42 @@ readHash();
   setInterval(check, 15 * 60000);
   document.addEventListener("click", (e) => { if (e.target.closest("#newverBtn")) location.reload(); });
 })();
+
+/* Phone app (PWA). sw.js makes the site installable and usable offline. The install card shows only in a browser:
+   on Android / desktop Chrome and Edge it offers the browser's own Install prompt; on iPhone and iPad (Safari) it
+   explains Share → Add to Home Screen. "Not now" hides it for 30 days. */
+(function () {
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  let snoozed = false;
+  try { snoozed = Date.now() < +(localStorage.getItem("mi-aula-install-later") || 0); } catch (e) {}
+  if (standalone || snoozed) return;
+  const card = () => document.getElementById("install");
+  let deferred = null;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault(); deferred = e;
+    const c = card(); if (!c) return;
+    document.getElementById("installBtn").hidden = false; c.hidden = false;
+  });
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (ios) document.addEventListener("DOMContentLoaded", () => {
+    const c = card(); if (!c) return;
+    document.getElementById("installText").innerHTML = /CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)
+      ? "Open this page in <b>Safari</b>, tap <b>Share</b> (the square with an arrow ⬆) and choose <b>Add to Home Screen</b>."
+      : "Tap <b>Share</b> (the square with an arrow ⬆) at the bottom of Safari, then choose <b>Add to Home Screen</b>. It opens full screen and works without internet.";
+    c.hidden = false;
+  });
+  document.addEventListener("click", async (e) => {
+    if (e.target.closest("#installBtn") && deferred) {
+      deferred.prompt(); const r = await deferred.userChoice; deferred = null;
+      if (r && r.outcome === "accepted") card().hidden = true;
+    }
+    if (e.target.closest("#installNo")) {
+      card().hidden = true;
+      try { localStorage.setItem("mi-aula-install-later", String(Date.now() + 30 * 864e5)); } catch (err) {}
+    }
+  });
+  window.addEventListener("appinstalled", () => { const c = card(); if (c) c.hidden = true; });
+})();
